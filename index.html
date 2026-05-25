@@ -357,6 +357,7 @@
   <div class="tabs">
     <button class="tab active" onclick="switchTab('check')">📊 チェッカー</button>
     <button class="tab" onclick="switchTab('convert')">🔄 標準語→駿有変換</button>
+    <button class="tab" onclick="switchTab('ritsuto')">🔬 律人チェッカー</button>
     <button class="tab" onclick="switchTab('example')">✏️ 添削例</button>
   </div>
 
@@ -389,6 +390,27 @@
       <div class="converted-label">CONVERTED — 駿有スタイル</div>
       <div class="converted-output" id="converted-text"></div>
       <button class="copy-btn" onclick="copyConverted()">コピー</button>
+    </div>
+  </div>
+
+  <div id="panel-ritsuto" class="panel">
+    <textarea id="ritsuto-input" placeholder="律人っぽく書いたつもりの文章を入力"></textarea>
+    <button class="btn" onclick="runRitsuto()">判定する</button>
+
+    <div class="result-box" id="ritsuto-result">
+      <div class="score-row">
+        <div class="score-num" id="ritsuto-score-num">--</div>
+        <div>
+          <div class="verdict" id="ritsuto-verdict-text">—</div>
+          <div class="score-label">shun_00（律人）トーン一致度</div>
+        </div>
+      </div>
+      <div class="meter"><div class="meter-fill" id="ritsuto-meter-fill" style="width:0%"></div></div>
+      <div class="checks" id="ritsuto-checks-list"></div>
+      <div class="advice-list" id="ritsuto-advice-list">
+        <div class="advice-title">ADVICE — より近づくために</div>
+        <div id="ritsuto-advice-items"></div>
+      </div>
     </div>
   </div>
 
@@ -617,6 +639,159 @@ function convertToShun(text) {
 }
 
 
+
+// --------- 律人(shun_00)スコアリング ---------
+
+function analyzeRitsuto(text) {
+  const sentences = text.split(/[\n。！？!?]+/).map(s => s.trim()).filter(Boolean);
+  const lines = text.split(/\n/).map(s => s.trim()).filter(Boolean);
+  const totalS = sentences.length || 1;
+  const avgLen = sentences.reduce((a,s) => a+s.length, 0) / totalS;
+
+  // 1. 文長の波（短文×長文の混在）(0-20)
+  // 律人は超短文と長めの文が混在するのが特徴
+  const shortLines = lines.filter(l => l.length <= 8).length;
+  const longLines = lines.filter(l => l.length >= 20).length;
+  const hasMix = shortLines > 0 && longLines > 0;
+  let waveScore;
+  if (lines.length === 1) {
+    // 1行だけなら文長で単独評価
+    waveScore = avgLen <= 8 ? 18 : avgLen <= 30 ? 16 : avgLen <= 50 ? 12 : 6;
+  } else {
+    waveScore = hasMix ? 20 : (shortLines > 0 || longLines > 0) ? 14 : 8;
+  }
+  const waveStatus = waveScore >= 15 ? 'ok' : waveScore >= 10 ? 'warn' : 'ng';
+  const waveComment = hasMix ? '短文+長文の混在、律人らしい波がある'
+    : lines.length === 1 ? (waveScore >= 14 ? '単文OK' : '単文でも自然な長さ')
+    : shortLines === 0 ? '短い断片行を1つ混ぜると律人っぽくなる'
+    : longLines === 0 ? '詩的・長めの文を1つ入れると波が出る'
+    : 'バランスいい';
+
+  // 2. 「さ」系前置き・口癖 (0-20)
+  const hasSa = /なんかさ|そういえばさ|[ぁ-ん一-龯]とかさ|[ぁ-ん一-龯]さ、|感想とかさ/.test(text);
+  const hasIya = /^いやー|^いや、|^いやいや/.test(text);
+  const hasSouya = /^そうや|^そうだ/.test(text);
+  const hasYappa = /やっぱ|やっぱり/.test(text);
+  const hasNanka = /なんか/.test(text);
+  const hasNandesune = /〜んだよね|んだよね|〜じゃないの|じゃないの？|でしょ？/.test(text);
+  let catchScore = 0;
+  if (hasSa) catchScore += 7;
+  if (hasIya) catchScore += 5;
+  if (hasSouya) catchScore += 4;
+  if (hasYappa) catchScore += 4;
+  if (hasNanka) catchScore += 3;
+  if (hasNandesune) catchScore += 3;
+  catchScore = Math.min(20, catchScore + (catchScore === 0 ? 10 : 0)); // 何もなくても中立10
+  const catchStatus = catchScore >= 15 ? 'ok' : catchScore >= 10 ? 'warn' : 'ng';
+  const catchComment = hasSa ? '「なんかさ」「そういえばさ」系の前置き◎'
+    : hasIya ? '「いやー」の入り方が律人っぽい'
+    : hasYappa ? '「やっぱ」使えてる'
+    : catchScore >= 10 ? '口癖はまあ自然'
+    : '「なんかさ」「いやー」「やっぱ」を入れてみて';
+
+  // 3. 括弧補足・ネタ感 (0-20)
+  // 「(多分）」「（笑）」「（？）」「(1ヶ月前ぐらいに)」みたいな括弧補足
+  const hasParen = /（笑）|（？）|\(多分[）)）]|\(.*?ぐらい.*?[）)）]|\(.*?かな[）)）]/.test(text);
+  const hasFilename = /\.png|\.jpg|\.txt|\.md/.test(text); // ファイル名ネタ
+  const hasMetaComment = /これがサビ|タイトルが|なんと|という名の|と思われる|思わしき/.test(text);
+  let parenScore = 10; // 中立
+  if (hasParen) parenScore += 8;
+  if (hasFilename) parenScore += 5;
+  if (hasMetaComment) parenScore += 4;
+  parenScore = Math.min(20, parenScore);
+  const parenStatus = parenScore >= 16 ? 'ok' : parenScore >= 10 ? 'warn' : 'ng';
+  const parenComment = hasParen ? '括弧補足（笑）（？）系が律人っぽい'
+    : hasFilename ? 'ファイル名混入ネタ、律人センス'
+    : hasMetaComment ? 'メタコメント入ってる'
+    : '括弧で感情補足を試してみて（例：(多分)、（？）、（笑））';
+
+  // 4. 詩的・哲学的ジャンプ (0-20)
+  // 急に抽象・詩的になる律人の特徴
+  const hasPhilo = /メモリの最深部|ボケ続け|越えられる|障壁|偽装された|突き抜けて|平均的な雲|静かなる叫び|実存|認識させる|大喜利/.test(text);
+  const hasAbstract = /可能性|概念|解釈|境界|情報|存在|意識|認識/.test(text);
+  const hasTechCombo = /技術的には|可能でも|金がねえ|コスト|API|無料|有料/.test(text); // 技術→現実オチ
+  let philoScore = 10;
+  if (hasPhilo) philoScore += 8;
+  if (hasAbstract) philoScore += 4;
+  if (hasTechCombo) philoScore += 5;
+  philoScore = Math.min(20, philoScore);
+  const philoStatus = philoScore >= 16 ? 'ok' : philoScore >= 10 ? 'warn' : 'ng';
+  const philoComment = hasPhilo ? '詩的・哲学的ジャンプがある、律人っぽい'
+    : hasTechCombo ? '技術→現実オチの律人コンボ◎'
+    : hasAbstract ? '抽象語彙入ってる'
+    : '急に哲学的・詩的な一文を差し込んでみて';
+
+  // 5. テンポ・語尾の自然さ (0-20)
+  const polite = (text.match(/です|ます|ました|でした|ません|でしょう/g) || []).length;
+  const hasKuchigo = /んだよ|んだよね|じゃないの|でしょ？|だよね|だよなあ|なあ$/.test(text);
+  const hasEmoji = /[\u{1F300}-\u{1FFFF}]/u.test(text);
+  const hasWww = /w{3,}/.test(text); // 律人は「（笑）」はOK、wwwはNG
+  let tempoScore = 20;
+  if (polite > 0) tempoScore -= polite * 4;
+  if (hasKuchigo) tempoScore = Math.min(20, tempoScore + 3);
+  if (hasEmoji) tempoScore -= 5;
+  if (hasWww) tempoScore -= 6;
+  tempoScore = Math.max(0, tempoScore);
+  const tempoStatus = tempoScore >= 15 ? 'ok' : tempoScore >= 8 ? 'warn' : 'ng';
+  const tempoComment = polite > 0 ? `丁寧語${polite}個 → 削って`
+    : hasWww ? '「www」→「（笑）」か文体で'
+    : hasKuchigo ? '「んだよ」「じゃないの？」の語尾OK'
+    : tempoScore >= 15 ? '語尾・テンポ自然' : '「〜んだよ」「〜じゃないの？」を試して';
+
+  const total = waveScore + catchScore + parenScore + philoScore + tempoScore;
+  const verdict = total >= 88 ? '完全に律人' : total >= 72 ? 'かなり近い'
+    : total >= 55 ? 'まあまあ' : total >= 35 ? 'まだ遠い' : '全然違う';
+
+  const advice = [];
+  if (waveStatus !== 'ok' && lines.length > 1) advice.push('短文行（「そうだ」「あー」など）と長めの文を1行ずつ混ぜると律人らしい波が出る');
+  if (catchStatus !== 'ok') advice.push('「なんかさ」「いやー」「やっぱ」「そういえばさ」を文頭に入れてみて');
+  if (parenStatus !== 'ok') advice.push('(多分）とか（？）とか（笑）みたいな括弧補足でニュアンスを足す');
+  if (philoStatus !== 'ok') advice.push('途中で急に哲学的・詩的な一文を差し込む。落ちは「でも金がねえ」みたいな現実でOK');
+  if (tempoStatus !== 'ok') advice.push('「です/ます」を削る。語尾は「〜んだよね」「〜じゃないの？」が律人っぽい');
+  if (advice.length === 0) advice.push('ほぼ完璧。「技術的には可能でも〜」みたいなオチを足すと更に律人');
+
+  return { score: total, verdict,
+    checks: [
+      { label: '文長の波（混在度）', status: waveStatus, comment: waveComment },
+      { label: '口癖・前置き', status: catchStatus, comment: catchComment },
+      { label: '括弧補足・ネタ感', status: parenStatus, comment: parenComment },
+      { label: '詩的・哲学ジャンプ', status: philoStatus, comment: philoComment },
+      { label: 'テンポ・語尾', status: tempoStatus, comment: tempoComment },
+    ],
+    advice: advice.slice(0, 3)
+  };
+}
+
+function runRitsuto() {
+  const input = document.getElementById('ritsuto-input').value.trim();
+  if (!input) return;
+  const r = analyzeRitsuto(input);
+  const score = r.score;
+  const col = score >= 70 ? 'var(--good)' : score >= 40 ? 'var(--warn)' : 'var(--danger)';
+  const numEl = document.getElementById('ritsuto-score-num');
+  numEl.textContent = score + '%';
+  numEl.style.color = col;
+  const meterEl = document.getElementById('ritsuto-meter-fill');
+  meterEl.style.width = score + '%';
+  meterEl.style.background = col;
+  const verdictEl = document.getElementById('ritsuto-verdict-text');
+  verdictEl.textContent = r.verdict;
+  verdictEl.style.color = col;
+  const checksList = document.getElementById('ritsuto-checks-list');
+  checksList.innerHTML = '';
+  for (const c of r.checks) {
+    const cls = c.status==='ok'?'dot-ok':c.status==='warn'?'dot-warn':'dot-ng';
+    const icon = c.status==='ok'?'✓':c.status==='warn'?'△':'✗';
+    checksList.innerHTML += `<div class="check-item"><div class="check-dot ${cls}"></div><span style="color:var(--muted);min-width:130px;font-size:12px">${c.label}</span><span style="font-size:12px">${icon} ${c.comment}</span></div>`;
+  }
+  const adviceEl = document.getElementById('ritsuto-advice-items');
+  adviceEl.innerHTML = '';
+  for (const a of r.advice) {
+    adviceEl.innerHTML += `<div class="advice-item">→ ${a}</div>`;
+  }
+  document.getElementById('ritsuto-result').classList.add('visible');
+}
+
 // --------- 添削例ロジック ---------
 
 function diffPoints(before, after) {
@@ -652,7 +827,7 @@ function runExample() {
 // --------- UI ---------
 
 function switchTab(name) {
-  const names = ['check','convert','example'];
+  const names = ['check','convert','ritsuto','example'];
   document.querySelectorAll('.tab').forEach((t, i) => t.classList.toggle('active', names[i]===name));
   names.forEach(n => document.getElementById('panel-'+n).classList.toggle('active', n===name));
 }
