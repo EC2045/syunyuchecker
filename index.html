@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>kgar Tone Checker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@400;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg: #0e0e0e;
+    --surface: #181818;
+    --surface2: #222;
+    --border: #2e2e2e;
+    --text: #e8e8e2;
+    --muted: #666;
+    --accent: #c8f060;
+    --accent-dim: #8ab030;
+    --danger: #f06060;
+    --warn: #f0b060;
+    --good: #60d090;
+    --font-main: 'Zen Kaku Gothic New', sans-serif;
+    --font-mono: 'Space Mono', monospace;
+  }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-main);
+    min-height: 100vh;
+    padding: 2rem 1rem;
+  }
+
+  .container {
+    max-width: 680px;
+    margin: 0 auto;
+  }
+
+  header {
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 1.5rem;
+    margin-bottom: 2rem;
+  }
+
+  .tag {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--accent);
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    margin-bottom: 0.5rem;
+  }
+
+  h1 {
+    font-size: 28px;
+    font-weight: 700;
+    line-height: 1.2;
+  }
+
+  h1 span {
+    color: var(--accent);
+  }
+
+  .subtitle {
+    font-size: 13px;
+    color: var(--muted);
+    margin-top: 0.4rem;
+  }
+
+  .tabs {
+    display: flex;
+    gap: 0;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    margin-bottom: 1.5rem;
+  }
+
+  .tab {
+    flex: 1;
+    padding: 10px;
+    background: var(--surface);
+    color: var(--muted);
+    border: none;
+    cursor: pointer;
+    font-family: var(--font-main);
+    font-size: 13px;
+    transition: all 0.15s;
+    border-right: 1px solid var(--border);
+  }
+
+  .tab:last-child { border-right: none; }
+
+  .tab.active {
+    background: var(--accent);
+    color: #0e0e0e;
+    font-weight: 700;
+  }
+
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  textarea {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-family: var(--font-main);
+    font-size: 15px;
+    padding: 1rem;
+    resize: vertical;
+    min-height: 120px;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+
+  textarea:focus { border-color: var(--accent-dim); }
+  textarea::placeholder { color: var(--muted); }
+
+  .btn {
+    display: inline-block;
+    padding: 10px 24px;
+    background: var(--accent);
+    color: #0e0e0e;
+    font-family: var(--font-main);
+    font-weight: 700;
+    font-size: 14px;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    margin-top: 0.8rem;
+    transition: opacity 0.15s;
+  }
+
+  .btn:hover { opacity: 0.85; }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+  .result-box {
+    margin-top: 1.5rem;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.25rem;
+    display: none;
+  }
+
+  .result-box.visible { display: block; }
+
+  .score-row {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    margin-bottom: 1rem;
+  }
+
+  .score-num {
+    font-family: var(--font-mono);
+    font-size: 52px;
+    font-weight: 700;
+    line-height: 1;
+    min-width: 90px;
+  }
+
+  .score-label {
+    font-size: 13px;
+    color: var(--muted);
+    line-height: 1.6;
+  }
+
+  .meter {
+    height: 6px;
+    background: var(--border);
+    border-radius: 3px;
+    overflow: hidden;
+    margin-bottom: 1.25rem;
+  }
+
+  .meter-fill {
+    height: 100%;
+    border-radius: 3px;
+    transition: width 0.6s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  .checks {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 1.25rem;
+  }
+
+  .check-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+  }
+
+  .check-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .dot-ok { background: var(--good); }
+  .dot-ng { background: var(--danger); }
+  .dot-warn { background: var(--warn); }
+
+  .advice-list {
+    border-top: 1px solid var(--border);
+    padding-top: 1rem;
+  }
+
+  .advice-title {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--accent);
+    letter-spacing: 0.1em;
+    margin-bottom: 0.6rem;
+  }
+
+  .advice-item {
+    font-size: 13px;
+    color: var(--text);
+    padding: 6px 0;
+    border-bottom: 1px solid var(--border);
+    line-height: 1.6;
+  }
+
+  .advice-item:last-child { border-bottom: none; }
+
+  .converted-box {
+    margin-top: 1.5rem;
+    display: none;
+  }
+
+  .converted-box.visible { display: block; }
+
+  .converted-label {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    color: var(--accent);
+    letter-spacing: 0.1em;
+    margin-bottom: 0.5rem;
+  }
+
+  .converted-output {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1rem;
+    font-size: 15px;
+    line-height: 1.8;
+    white-space: pre-wrap;
+    min-height: 80px;
+  }
+
+  .copy-btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    padding: 4px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    margin-top: 0.5rem;
+    transition: all 0.15s;
+  }
+
+  .copy-btn:hover { border-color: var(--accent-dim); color: var(--accent); }
+
+  .verdict {
+    font-family: var(--font-mono);
+    font-size: 13px;
+    margin-top: 4px;
+  }
+
+  .offline-badge { display:inline-block; font-family:var(--font-mono); font-size:10px; color:var(--good); border:1px solid var(--good); border-radius:4px; padding:2px 8px; margin-top:6px; opacity:0.7; }
+
+  .loading {
+    color: var(--muted);
+    font-size: 13px;
+    margin-top: 1rem;
+    display: none;
+  }
+
+  .example-block {
+    margin-top: 1.5rem;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    display: none;
+  }
+  .example-block.visible { display: block; }
+  .example-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .example-col {
+    padding: 1rem;
+  }
+  .example-col:first-child {
+    border-right: 1px solid var(--border);
+    background: var(--surface2);
+  }
+  .example-col:last-child {
+    background: var(--surface);
+  }
+  .example-col-label {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.1em;
+    margin-bottom: 0.5rem;
+  }
+  .ex-before { color: var(--danger); }
+  .ex-after  { color: var(--good); }
+  .example-text {
+    font-size: 14px;
+    line-height: 1.8;
+    white-space: pre-wrap;
+  }
+  .example-diff {
+    margin-top: 1rem;
+    padding: 0.75rem 1rem;
+    border-top: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .diff-title {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--accent);
+    letter-spacing: 0.1em;
+    margin-bottom: 0.5rem;
+  }
+  .diff-item {
+    font-size: 12px;
+    color: var(--muted);
+    padding: 3px 0;
+    line-height: 1.6;
+  }
+  .diff-item b { color: var(--text); font-weight: 400; }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <div class="tag">tone analyzer v1.0</div>
+    <h1>kgar <span>駿有</span> Checker</h1>
+    <p class="subtitle">駿有（kgar）のトーンに何%一致しているか判定・変換するツール</p>
+    <div class="offline-badge">● OFFLINE — API不要</div>
+  </header>
+
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('check')">📊 チェッカー</button>
+    <button class="tab" onclick="switchTab('convert')">🔄 標準語→駿有変換</button>
+    <button class="tab" onclick="switchTab('example')">✏️ 添削例</button>
+  </div>
+
+  <div id="panel-check" class="panel active">
+    <textarea id="check-input" placeholder="ここにテキストを入力してください（駿有っぽく書いたつもりの文章とか）"></textarea>
+    <button class="btn" onclick="runCheck()">判定する</button>
+    <div class="result-box" id="check-result">
+      <div class="score-row">
+        <div class="score-num" id="score-num">--</div>
+        <div>
+          <div class="verdict" id="verdict-text">—</div>
+          <div class="score-label">kgar（駿有）トーン一致度</div>
+        </div>
+      </div>
+      <div class="meter">
+        <div class="meter-fill" id="meter-fill" style="width:0%"></div>
+      </div>
+      <div class="checks" id="checks-list"></div>
+      <div class="advice-list" id="advice-list">
+        <div class="advice-title">ADVICE — より近づくために</div>
+        <div id="advice-items"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="panel-convert" class="panel">
+    <textarea id="convert-input" placeholder="標準語のテキストを入力（例：「そうですね、わかりました」）"></textarea>
+    <button class="btn" onclick="runConvert()">変換する</button>
+    <div class="converted-box" id="convert-result">
+      <div class="converted-label">CONVERTED — 駿有スタイル</div>
+      <div class="converted-output" id="converted-text"></div>
+      <button class="copy-btn" onclick="copyConverted()">コピー</button>
+    </div>
+  </div>
+
+  <div id="panel-example" class="panel">
+    <p style="font-size:13px;color:var(--muted);margin-bottom:1rem">入力テキストを駿有スタイルに添削します。何を変えたかの解説付き。</p>
+    <textarea id="example-input" placeholder="添削したい文章を入力（日本語ならなんでも）"></textarea>
+    <button class="btn" onclick="runExample()">添削する</button>
+
+    <div class="example-block" id="example-result">
+      <div class="example-row">
+        <div class="example-col">
+          <div class="example-col-label ex-before">BEFORE — 元の文</div>
+          <div class="example-text" id="ex-before-text"></div>
+        </div>
+        <div class="example-col">
+          <div class="example-col-label ex-after">AFTER — 駿有スタイル</div>
+          <div class="example-text" id="ex-after-text"></div>
+        </div>
+      </div>
+      <div class="example-diff">
+        <div class="diff-title">WHAT CHANGED — 変更点</div>
+        <div id="diff-items"></div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+/* =====================================================
+   駿有（kgar）トーン定義
+   - 一人称: 俺/自分/私 が揺れる
+   - 語尾をほぼつけない、体言止め・断片
+   - 「〇〇さあー」構文
+   - 短文・断片的
+   - 感嘆が素直
+   - 絵文字なし、wなし
+   - 「まあ」「なるほど」をよく使う
+===================================================== */
+
+// --------- スコアリング ---------
+
+function analyzeShun(text) {
+  const sentences = text.split(/[\n。！？!?]+/).map(s => s.trim()).filter(Boolean);
+  const lines = text.split(/\n/).map(s => s.trim()).filter(Boolean);
+  const totalSentences = sentences.length || 1;
+
+  // 1. 短文・断片性 (0-20)
+  // 駿有は長め報告文も普通に使う。「行ごとの短さ」と「断片行の存在」で評価
+  const avgLen = sentences.reduce((a,s) => a+s.length, 0) / totalSentences;
+  const hasShortLines = lines.some(l => l.length <= 6); // 「あー」「わかる」みたいな行
+  const hasReportStyle = /から|けど|て帰|て来|にした/.test(text); // 報告口調
+  let shortScore;
+  if (avgLen <= 8) shortScore = 20;
+  else if (avgLen <= 15) shortScore = 17;
+  else if (avgLen <= 30) shortScore = hasShortLines ? 16 : 12; // 短い行が混在してれば許容
+  else if (avgLen <= 45) shortScore = hasReportStyle ? 12 : 6; // 報告文スタイルなら許容
+  else shortScore = 3;
+  const shortStatus = shortScore >= 15 ? 'ok' : shortScore >= 10 ? 'warn' : 'ng';
+  const shortComment = shortScore >= 15
+    ? (hasShortLines ? '断片行あり、駿有らしいテンポ' : `平均${Math.round(avgLen)}文字、OK`)
+    : shortScore >= 10 ? `平均${Math.round(avgLen)}文字、もう少し短く`
+    : `平均${Math.round(avgLen)}文字、長すぎ`;
+
+  // 2. 語尾省略 (0-20)
+  const politeEndings = (text.match(/です|ます|ました|でした|ません|でしょう/g) || []).length;
+  const fragments = sentences.filter(s => s.length <= 6).length;
+  // 「帰った」「出てきた」「帰ってきた」みたいな過去形・完了形は駿有OK
+  const hasCasualPast = /た$|てた$|てきた$|でいた$/.test(text.trim());
+  let endingScore = Math.max(0, Math.min(20, 20 - politeEndings * 5 + fragments * 2 + (hasCasualPast ? 3 : 0)));
+  const endingStatus = endingScore >= 15 ? 'ok' : endingScore >= 8 ? 'warn' : 'ng';
+  const endingComment = politeEndings > 0
+    ? `丁寧語${politeEndings}個 → 削るか体言止めに`
+    : endingScore >= 15 ? '語尾省略・口語でOK' : '断片をもっと増やして';
+
+  // 3. 一人称 (0-20)
+  const hasBoku = /僕/.test(text);
+  const hasOre = /俺/.test(text);
+  const hasJibun = /自分/.test(text);
+  const hasWatashi = /私/.test(text);
+  // 一人称なし＝報告・観察文として自然 → 駿有っぽい
+  const pronounScore = hasBoku ? 5 : (hasOre || hasJibun || hasWatashi) ? 18 : 16;
+  const pronounStatus = pronounScore >= 15 ? 'ok' : pronounScore >= 10 ? 'warn' : 'ng';
+  const pronounComment = hasBoku ? '「僕」→「俺」か「自分」に'
+    : (hasOre||hasJibun||hasWatashi) ? '一人称OK'
+    : '一人称なし、観察・報告文として自然';
+
+  // 4. 感情の出し方 (0-20)
+  const hasEmoji = /[\u{1F300}-\u{1FFFF}]/u.test(text);
+  const hasWww = /w{2,}|笑/.test(text);
+  // 駿有の感嘆語彙を拡充
+  const hasSpontaneous = /だなあ|はえー|まじで|ひでえ|やば|なるほど|わかる|だな$|あー|うーん|はあ|ふーん|へえ|きかんほ|どうだろう|思わしき|血まみれ/.test(text);
+  // 素直な感嘆詞（あー・うーん）を独立検出
+  const hasKantan = /^(あー|うーん|はあ|ふーん|へえ|えー|おー)$/.test(text.trim()) ||
+                    lines.some(l => /^(あー|うーん|はあ|ふーん|へえ|えー|おー)$/.test(l.trim()));
+  // 「思わしき人物」「息を吸う」みたいな駿有的語彙センス
+  const hasShunVocab = /思わしき|思われる|と思しき|きかんほ|息を吸う|なるものが|なるほど/.test(text);
+  let emotionScore = 20;
+  if (hasEmoji) emotionScore -= 10;
+  if (hasWww) emotionScore -= 8;
+  if (hasSpontaneous || hasKantan) emotionScore = Math.min(20, emotionScore + 4);
+  if (hasShunVocab) emotionScore = Math.min(20, emotionScore + 4);
+  emotionScore = Math.max(0, emotionScore);
+  const emotionStatus = emotionScore >= 15 ? 'ok' : emotionScore >= 8 ? 'warn' : 'ng';
+  const emotionComment = hasEmoji ? '絵文字なし → 文体で感情を出して'
+    : hasWww ? '「w」「笑」→ 文体に込めて'
+    : hasShunVocab ? '駿有的な語彙センス◎'
+    : hasKantan ? '感嘆詞の使い方自然'
+    : emotionScore >= 15 ? '感情の出し方自然' : '素直な感嘆語を使ってみて';
+
+  // 5. 「さあー」構文・テンポ (0-20)
+  const hasSaaa = /(俺|自分|私|僕|これ|それ|あれ|[ぁ-ん一-龯ァ-ン]+)さあー/.test(text)
+               || /さあー/.test(text);
+  const redundant = (text.match(/というか|なんというか|という感じ|みたいな感じ/g) || []).length;
+  const hasConnector = (text.match(/そして|ちなみに|さらに|また、/g) || []).length;
+  // 疑問文を「どうだろうか？」スタイルで使うのも駿有っぽい
+  const hasShunQuestion = /どうだろう|どうかな|どうする？|どうなん？/.test(text);
+  let tempoScore = Math.max(0, Math.min(20,
+    20 - redundant*5 - hasConnector*3
+    + (hasSaaa ? 8 : 0)
+    + (hasShunQuestion ? 4 : 0)
+  ));
+  const tempoStatus = tempoScore >= 15 ? 'ok' : tempoScore >= 8 ? 'warn' : 'ng';
+  const tempoComment = hasSaaa ? '「さあー」構文、ちゃんと使えてる'
+    : hasShunQuestion ? '「どうだろうか？」系の疑問文が駿有っぽい'
+    : redundant > 0 ? `冗長表現${redundant}個 → バッサリ削って`
+    : tempoScore >= 15 ? '無駄ない' : '接続詞を減らしてテンポよく';
+
+  const total = shortScore + endingScore + pronounScore + emotionScore + tempoScore;
+
+  // アドバイス
+  const advice = [];
+  if (shortStatus === 'ng') advice.push('一文を10文字以内に削る。長い文は「。」で切って分割する');
+  else if (shortStatus === 'warn') advice.push('もう少し文を短く。「〜だから〜」は「。〜」に分けて');
+  if (endingStatus !== 'ok') advice.push('「です/ます」を全部消す。体言止めか断片で終わらせる');
+  if (emotionStatus !== 'ok') advice.push('絵文字・「w」「笑」は使わない。驚きは「ふく！？」「まじで」で');
+  if (!hasSaaa && advice.length < 3) advice.push('「〇〇さあー」を試す（例：「俺さあー眠い」）。話題提示の前置きとして使う');
+  if (pronounScore < 15 && advice.length < 3) advice.push('一人称は「俺」「自分」を使い分ける（積極的→俺、報告的→自分）');
+  if (emotionStatus === 'warn' && !hasSpontaneous && !hasKantan && advice.length < 3)
+    advice.push('「あー」「だなあ」「なるほど」などの短い感嘆語を一言混ぜると駿有っぽくなる');
+  if (advice.length === 0) advice.push('ほぼ完璧。「きかんほ（息を吸う）」くらいのネタをぶち込む余裕もある');
+
+  const verdict = total >= 90 ? '完全に駿有' : total >= 75 ? 'かなり近い'
+    : total >= 55 ? 'まあまあ' : total >= 35 ? 'まだ遠い' : '全然違う';
+
+  return { score: total, verdict,
+    checks: [
+      { label: '短文・断片性', status: shortStatus, comment: shortComment },
+      { label: '語尾の省略', status: endingStatus, comment: endingComment },
+      { label: '一人称の使い方', status: pronounStatus, comment: pronounComment },
+      { label: '感情・語彙センス', status: emotionStatus, comment: emotionComment },
+      { label: '「さあー」構文・テンポ', status: tempoStatus, comment: tempoComment },
+    ],
+    advice: advice.slice(0, 3)
+  };
+}
+
+// --------- 変換ロジック ---------
+
+const POLITE_MAP = [
+  [/そうですね/g, 'そうだな'],
+  [/わかりました/g, 'わかった'],
+  [/ありがとうございます/g, 'ありがとう'],
+  [/すみません/g, 'わりい'],
+  [/申し訳ありません/g, 'わりい'],
+  [/よろしくお願いします/g, 'よろしく'],
+  [/お願いします/g, 'たのむ'],
+  [/思います/g, '思う'],
+  [/考えています/g, '考えてる'],
+  [/させていただく/g, 'する'],
+  [/していただく/g, 'してもらう'],
+  [/いたします/g, 'する'],
+  [/おります/g, 'いる'],
+  [/しております/g, 'してる'],
+  [/なっております/g, 'なってる'],
+  [/です。/g, ''],
+  [/です$/gm, ''],
+  [/ます。/g, ''],
+  [/ます$/gm, ''],
+  [/でした。/g, ''],
+  [/でした$/gm, ''],
+  [/ました。/g, ''],
+  [/ました$/gm, ''],
+  [/ません/g, 'ない'],
+  [/という感じ/g, ''],
+  [/みたいな感じ/g, ''],
+  [/なんというか[、,]?/g, ''],
+  [/というか[、,]?/g, ''],
+  [/ということで[、,]?/g, ''],
+  [/そして[、,]?/g, ''],
+  [/また[、,]\s/g, ''],
+  [/ちなみに[、,]?/g, ''],
+  [/さらに[、,]?/g, ''],
+  [/私は/g, '自分は'],
+  [/私が/g, '自分が'],
+  [/私の/g, '自分の'],
+  [/私/g, '自分'],
+  [/僕は/g, '俺は'],
+  [/僕が/g, '俺が'],
+  [/僕の/g, '俺の'],
+  [/僕/g, '俺'],
+  [/あたし/g, '自分'],
+  [/ね。$/gm, ''],
+  [/よ。$/gm, ''],
+  [/か？$/gm, '？'],
+];
+
+function convertToShun(text) {
+  let result = text;
+  for (const [p, r] of POLITE_MAP) result = result.replace(p, r);
+  // 長文を分割（から・けど・が で区切る）
+  result = result
+    .replace(/([^。]{15,})(から[、,]\s*)/g, '$1\n')
+    .replace(/([^。]{15,})(けど[、,]\s*)/g, '$1\n')
+    .replace(/([^。]{15,})(が[、,]\s*)/g, '$1\n');
+  // 文末整え
+  result = result.split('\n').map(line => {
+    return line.split('。').map(s => {
+      s = s.trim();
+      if (!s) return '';
+      s = s.replace(/する$/, 'する').replace(/いる$/, 'いる');
+      return s;
+    }).filter(Boolean).join('\n');
+  }).join('\n');
+  return result.replace(/\n{3,}/g, '\n\n').trim();
+}
+
+
+// --------- 添削例ロジック ---------
+
+function diffPoints(before, after) {
+  const points = [];
+  if (/です|ます|ました|でした/.test(before) && !/です|ます|ました|でした/.test(after))
+    points.push('丁寧語（です/ます）を除去 → 体言止めに');
+  if (/僕/.test(before) && /俺/.test(after))
+    points.push('「僕」→「俺」に変換（駿有は積極的発言時は俺）');
+  if (/私/.test(before) && /自分/.test(after))
+    points.push('「私」→「自分」に変換（報告・客観的なトーン）');
+  if (/そして|ちなみに|さらに/.test(before) && !/そして|ちなみに|さらに/.test(after))
+    points.push('接続詞（そして/ちなみに等）を削除 → テンポよく');
+  if (/という感じ|みたいな感じ|なんというか/.test(before))
+    points.push('冗長な語句（「という感じ」等）を削除');
+  if (after.split('\n').length > before.split('\n').length)
+    points.push('長文を短文に分割 → 駿有の断片スタイルに');
+  if (points.length === 0) points.push('細かい語尾・テンポを整えた');
+  return points;
+}
+
+function runExample() {
+  const input = document.getElementById('example-input').value.trim();
+  if (!input) return;
+  const converted = convertToShun(input);
+  document.getElementById('ex-before-text').textContent = input;
+  document.getElementById('ex-after-text').textContent = converted;
+  const diffs = diffPoints(input, converted);
+  const diffEl = document.getElementById('diff-items');
+  diffEl.innerHTML = diffs.map(d => `<div class="diff-item">→ <b>${d}</b></div>`).join('');
+  document.getElementById('example-result').classList.add('visible');
+}
+
+// --------- UI ---------
+
+function switchTab(name) {
+  const names = ['check','convert','example'];
+  document.querySelectorAll('.tab').forEach((t, i) => t.classList.toggle('active', names[i]===name));
+  names.forEach(n => document.getElementById('panel-'+n).classList.toggle('active', n===name));
+}
+
+function runCheck() {
+  const input = document.getElementById('check-input').value.trim();
+  if (!input) return;
+  const r = analyzeShun(input);
+  const score = r.score;
+  const col = score >= 70 ? 'var(--good)' : score >= 40 ? 'var(--warn)' : 'var(--danger)';
+  const numEl = document.getElementById('score-num');
+  numEl.textContent = score + '%';
+  numEl.style.color = col;
+  const meterEl = document.getElementById('meter-fill');
+  meterEl.style.width = score + '%';
+  meterEl.style.background = col;
+  const verdictEl = document.getElementById('verdict-text');
+  verdictEl.textContent = r.verdict;
+  verdictEl.style.color = col;
+  const checksList = document.getElementById('checks-list');
+  checksList.innerHTML = '';
+  for (const c of r.checks) {
+    const cls = c.status==='ok'?'dot-ok':c.status==='warn'?'dot-warn':'dot-ng';
+    const icon = c.status==='ok'?'✓':c.status==='warn'?'△':'✗';
+    checksList.innerHTML += `<div class="check-item"><div class="check-dot ${cls}"></div><span style="color:var(--muted);min-width:120px;font-size:12px">${c.label}</span><span style="font-size:12px">${icon} ${c.comment}</span></div>`;
+  }
+  const adviceEl = document.getElementById('advice-items');
+  adviceEl.innerHTML = '';
+  for (const a of r.advice) {
+    adviceEl.innerHTML += `<div class="advice-item">→ ${a}</div>`;
+  }
+  document.getElementById('check-result').classList.add('visible');
+}
+
+function runConvert() {
+  const input = document.getElementById('convert-input').value.trim();
+  if (!input) return;
+  document.getElementById('converted-text').textContent = convertToShun(input);
+  document.getElementById('convert-result').classList.add('visible');
+}
+
+function copyConverted() {
+  const text = document.getElementById('converted-text').textContent;
+  navigator.clipboard.writeText(text).then(() => {
+    const btn = document.querySelector('.copy-btn');
+    btn.textContent = 'コピーした';
+    setTimeout(() => btn.textContent = 'コピー', 1500);
+  });
+}
+</script>
+</body>
+</html>
