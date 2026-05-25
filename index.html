@@ -358,6 +358,8 @@
     <button class="tab active" onclick="switchTab('check')">📊 チェッカー</button>
     <button class="tab" onclick="switchTab('convert')">🔄 標準語→駿有変換</button>
     <button class="tab" onclick="switchTab('ritsuto')">🔬 律人チェッカー</button>
+    <button class="tab" onclick="switchTab('mei')">🌙 メイチェッカー</button>
+    <button class="tab" onclick="switchTab('judge')">🎯 どっち判別</button>
     <button class="tab" onclick="switchTab('example')">✏️ 添削例</button>
   </div>
 
@@ -414,6 +416,57 @@
     </div>
   </div>
 
+  <div id="panel-mei" class="panel">
+    <textarea id="mei-input" placeholder="メイっぽく書いたつもりの文章を入力"></textarea>
+    <button class="btn" onclick="runMei()">判定する</button>
+
+    <div class="result-box" id="mei-result">
+      <div class="score-row">
+        <div class="score-num" id="mei-score-num">--</div>
+        <div>
+          <div class="verdict" id="mei-verdict-text">—</div>
+          <div class="score-label">メイ トーン一致度</div>
+        </div>
+      </div>
+      <div class="meter"><div class="meter-fill" id="mei-meter-fill" style="width:0%"></div></div>
+      <div class="checks" id="mei-checks-list"></div>
+      <div class="advice-list">
+        <div class="advice-title">ADVICE — より近づくために</div>
+        <div id="mei-advice-items"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="panel-judge" class="panel">
+    <p style="font-size:13px;color:var(--muted);margin-bottom:1rem">テキストが駿有（kgar）と律人（shun_00）のどちらのトーンに近いか判別します。</p>
+    <textarea id="judge-input" placeholder="判別したいテキストを入力"></textarea>
+    <button class="btn" onclick="runJudge()">判別する</button>
+
+    <div class="result-box" id="judge-result">
+      <div style="display:flex;gap:0.5rem;align-items:flex-end;margin-bottom:1.25rem">
+        <div style="flex:1;text-align:center">
+          <div style="font-family:var(--font-mono);font-size:10px;color:var(--muted);margin-bottom:4px">駿有 (kgar)</div>
+          <div id="judge-shun-num" style="font-family:var(--font-mono);font-size:34px;font-weight:700"></div>
+        </div>
+        <div style="flex:1;text-align:center">
+          <div style="font-family:var(--font-mono);font-size:10px;color:var(--muted);margin-bottom:4px">律人 (shun_00)</div>
+          <div id="judge-ritsuto-num" style="font-family:var(--font-mono);font-size:34px;font-weight:700"></div>
+        </div>
+        <div style="flex:1;text-align:center">
+          <div style="font-family:var(--font-mono);font-size:10px;color:var(--muted);margin-bottom:4px">メイ</div>
+          <div id="judge-mei-num" style="font-family:var(--font-mono);font-size:34px;font-weight:700"></div>
+        </div>
+      </div>
+      <div id="judge-winner" style="font-family:var(--font-mono);font-size:14px;text-align:center;margin-bottom:1rem;font-weight:700"></div>
+      <div style="height:10px;background:var(--border);border-radius:5px;overflow:hidden;margin-bottom:1rem;display:flex">
+        <div id="judge-bar-shun" style="height:100%;transition:width 0.7s cubic-bezier(0.34,1.56,0.64,1)"></div>
+        <div id="judge-bar-ritsuto" style="height:100%;transition:width 0.7s cubic-bezier(0.34,1.56,0.64,1)"></div>
+        <div id="judge-bar-mei" style="height:100%;transition:width 0.7s cubic-bezier(0.34,1.56,0.64,1)"></div>
+      </div>
+      <div id="judge-verdict" style="font-size:14px;line-height:1.8;padding:0.75rem 1rem;background:var(--surface2);border-radius:6px"></div>
+    </div>
+  </div>
+
   <div id="panel-example" class="panel">
     <p style="font-size:13px;color:var(--muted);margin-bottom:1rem">入力テキストを駿有スタイルに添削します。何を変えたかの解説付き。</p>
     <textarea id="example-input" placeholder="添削したい文章を入力（日本語ならなんでも）"></textarea>
@@ -456,113 +509,60 @@
 function analyzeShun(text) {
   const sentences = text.split(/[\n。！？!?]+/).map(s => s.trim()).filter(Boolean);
   const lines = text.split(/\n/).map(s => s.trim()).filter(Boolean);
-  const totalSentences = sentences.length || 1;
+  const totalS = sentences.length || 1;
+  const avgLen = sentences.reduce((a,s) => a+s.length, 0) / totalS;
 
-  // 1. 短文・断片性 (0-20)
-  // 駿有は長め報告文も普通に使う。「行ごとの短さ」と「断片行の存在」で評価
-  const avgLen = sentences.reduce((a,s) => a+s.length, 0) / totalSentences;
-  const hasShortLines = lines.some(l => l.length <= 6); // 「あー」「わかる」みたいな行
-  const hasReportStyle = /から|けど|て帰|て来|にした/.test(text); // 報告口調
-  let shortScore;
-  if (avgLen <= 8) shortScore = 20;
-  else if (avgLen <= 15) shortScore = 17;
-  else if (avgLen <= 30) shortScore = hasShortLines ? 16 : 12; // 短い行が混在してれば許容
-  else if (avgLen <= 45) shortScore = hasReportStyle ? 12 : 6; // 報告文スタイルなら許容
-  else shortScore = 3;
-  const shortStatus = shortScore >= 15 ? 'ok' : shortScore >= 10 ? 'warn' : 'ng';
-  const shortComment = shortScore >= 15
-    ? (hasShortLines ? '断片行あり、駿有らしいテンポ' : `平均${Math.round(avgLen)}文字、OK`)
-    : shortScore >= 10 ? `平均${Math.round(avgLen)}文字、もう少し短く`
-    : `平均${Math.round(avgLen)}文字、長すぎ`;
+  // 1. 短文性 — 長すぎたら減点、ベース満点
+  let p1 = avgLen > 20 ? (avgLen - 20) * 1.2 : 0;
+  if (/から|けど|て帰|て来|にした/.test(text)) p1 *= 0.5;
+  const s1 = Math.min(20, Math.max(0, Math.round(20 - p1)));
+  const st1 = s1 >= 15 ? 'ok' : s1 >= 10 ? 'warn' : 'ng';
+  const cm1 = s1 >= 15 ? `平均${Math.round(avgLen)}文字、OK` : s1 >= 10 ? `平均${Math.round(avgLen)}文字、もう少し短く` : `平均${Math.round(avgLen)}文字、長すぎ`;
 
-  // 2. 語尾省略 (0-20)
-  const politeEndings = (text.match(/です|ます|ました|でした|ません|でしょう/g) || []).length;
-  const fragments = sentences.filter(s => s.length <= 6).length;
-  // 「帰った」「出てきた」「帰ってきた」みたいな過去形・完了形は駿有OK
-  const hasCasualPast = /た$|てた$|てきた$|でいた$/.test(text.trim());
-  let endingScore = Math.max(0, Math.min(20, 20 - politeEndings * 5 + fragments * 2 + (hasCasualPast ? 3 : 0)));
-  const endingStatus = endingScore >= 15 ? 'ok' : endingScore >= 8 ? 'warn' : 'ng';
-  const endingComment = politeEndings > 0
-    ? `丁寧語${politeEndings}個 → 削るか体言止めに`
-    : endingScore >= 15 ? '語尾省略・口語でOK' : '断片をもっと増やして';
+  // 2. 語尾 — 丁寧語ペナルティのみ
+  const polite = (text.match(/です|ます|ました|でした|ません/g)||[]).length;
+  const s2 = Math.max(0, 20 - polite * 6);
+  const st2 = s2 >= 15 ? 'ok' : s2 >= 8 ? 'warn' : 'ng';
+  const cm2 = polite > 0 ? `丁寧語${polite}個 → 削るか体言止めに` : '語尾OK';
 
-  // 3. 一人称 (0-20)
-  const hasBoku = /僕/.test(text);
-  const hasOre = /俺/.test(text);
-  const hasJibun = /自分/.test(text);
-  const hasWatashi = /私/.test(text);
-  // 一人称なし＝報告・観察文として自然 → 駿有っぽい
-  const pronounScore = hasBoku ? 5 : (hasOre || hasJibun || hasWatashi) ? 18 : 16;
-  const pronounStatus = pronounScore >= 15 ? 'ok' : pronounScore >= 10 ? 'warn' : 'ng';
-  const pronounComment = hasBoku ? '「僕」→「俺」か「自分」に'
-    : (hasOre||hasJibun||hasWatashi) ? '一人称OK'
-    : '一人称なし、観察・報告文として自然';
+  // 3. 一人称 — 「僕」だけペナルティ
+  const s3 = /僕/.test(text) ? 6 : 20;
+  const st3 = s3 >= 15 ? 'ok' : 'ng';
+  const cm3 = /僕/.test(text) ? '「僕」→「俺」か「自分」に' : '一人称OK（または省略）';
 
-  // 4. 感情の出し方 (0-20)
-  const hasEmoji = /[\u{1F300}-\u{1FFFF}]/u.test(text);
-  const hasWww = /w{2,}|笑/.test(text);
-  // 駿有の感嘆語彙を拡充
-  const hasSpontaneous = /だなあ|はえー|まじで|ひでえ|やば|なるほど|わかる|だな$|あー|うーん|はあ|ふーん|へえ|きかんほ|どうだろう|思わしき|血まみれ/.test(text);
-  // 素直な感嘆詞（あー・うーん）を独立検出
-  const hasKantan = /^(あー|うーん|はあ|ふーん|へえ|えー|おー)$/.test(text.trim()) ||
-                    lines.some(l => /^(あー|うーん|はあ|ふーん|へえ|えー|おー)$/.test(l.trim()));
-  // 「思わしき人物」「息を吸う」みたいな駿有的語彙センス
-  const hasShunVocab = /思わしき|思われる|と思しき|きかんほ|息を吸う|なるものが|なるほど/.test(text);
-  let emotionScore = 20;
-  if (hasEmoji) emotionScore -= 10;
-  if (hasWww) emotionScore -= 8;
-  if (hasSpontaneous || hasKantan) emotionScore = Math.min(20, emotionScore + 4);
-  if (hasShunVocab) emotionScore = Math.min(20, emotionScore + 4);
-  emotionScore = Math.max(0, emotionScore);
-  const emotionStatus = emotionScore >= 15 ? 'ok' : emotionScore >= 8 ? 'warn' : 'ng';
-  const emotionComment = hasEmoji ? '絵文字なし → 文体で感情を出して'
-    : hasWww ? '「w」「笑」→ 文体に込めて'
-    : hasShunVocab ? '駿有的な語彙センス◎'
-    : hasKantan ? '感嘆詞の使い方自然'
-    : emotionScore >= 15 ? '感情の出し方自然' : '素直な感嘆語を使ってみて';
+  // 4. 感情 — 絵文字/wwwペナルティ
+  let s4 = 20;
+  if (/[\u{1F300}-\u{1FFFF}]/u.test(text)) s4 -= 12;
+  if (/w{3,}/.test(text)) s4 -= 8;
+  s4 = Math.max(0, s4);
+  const st4 = s4 >= 15 ? 'ok' : s4 >= 8 ? 'warn' : 'ng';
+  const cm4 = s4 < 10 ? '絵文字・www → 文体で感情を出して' : '感情表現OK';
 
-  // 5. 「さあー」構文・テンポ (0-20)
-  const hasSaaa = /(俺|自分|私|僕|これ|それ|あれ|[ぁ-ん一-龯ァ-ン]+)さあー/.test(text)
-               || /さあー/.test(text);
-  const redundant = (text.match(/というか|なんというか|という感じ|みたいな感じ/g) || []).length;
-  const hasConnector = (text.match(/そして|ちなみに|さらに|また、/g) || []).length;
-  // 疑問文を「どうだろうか？」スタイルで使うのも駿有っぽい
-  const hasShunQuestion = /どうだろう|どうかな|どうする？|どうなん？/.test(text);
-  let tempoScore = Math.max(0, Math.min(20,
-    20 - redundant*5 - hasConnector*3
-    + (hasSaaa ? 8 : 0)
-    + (hasShunQuestion ? 4 : 0)
-  ));
-  const tempoStatus = tempoScore >= 15 ? 'ok' : tempoScore >= 8 ? 'warn' : 'ng';
-  const tempoComment = hasSaaa ? '「さあー」構文、ちゃんと使えてる'
-    : hasShunQuestion ? '「どうだろうか？」系の疑問文が駿有っぽい'
-    : redundant > 0 ? `冗長表現${redundant}個 → バッサリ削って`
-    : tempoScore >= 15 ? '無駄ない' : '接続詞を減らしてテンポよく';
+  // 5. テンポ — 冗長・接続詞ペナルティ
+  const redundant = (text.match(/というか|なんというか|という感じ|みたいな感じ|ということで/g)||[]).length;
+  const conn = (text.match(/そして、|ちなみに、|さらに、|また、/g)||[]).length;
+  const s5 = Math.max(0, 20 - redundant*4 - conn*3);
+  const st5 = s5 >= 15 ? 'ok' : s5 >= 8 ? 'warn' : 'ng';
+  const cm5 = redundant > 0 ? `冗長表現${redundant}個 → 削って` : conn > 0 ? '接続詞を減らして' : 'テンポOK';
 
-  const total = shortScore + endingScore + pronounScore + emotionScore + tempoScore;
+  const total = s1+s2+s3+s4+s5;
+  const verdict = total >= 90 ? '完全に駿有' : total >= 75 ? 'かなり近い' : total >= 55 ? 'まあまあ' : total >= 35 ? 'まだ遠い' : '全然違う';
 
-  // アドバイス
   const advice = [];
-  if (shortStatus === 'ng') advice.push('一文を10文字以内に削る。長い文は「。」で切って分割する');
-  else if (shortStatus === 'warn') advice.push('もう少し文を短く。「〜だから〜」は「。〜」に分けて');
-  if (endingStatus !== 'ok') advice.push('「です/ます」を全部消す。体言止めか断片で終わらせる');
-  if (emotionStatus !== 'ok') advice.push('絵文字・「w」「笑」は使わない。驚きは「ふく！？」「まじで」で');
-  if (!hasSaaa && advice.length < 3) advice.push('「〇〇さあー」を試す（例：「俺さあー眠い」）。話題提示の前置きとして使う');
-  if (pronounScore < 15 && advice.length < 3) advice.push('一人称は「俺」「自分」を使い分ける（積極的→俺、報告的→自分）');
-  if (emotionStatus === 'warn' && !hasSpontaneous && !hasKantan && advice.length < 3)
-    advice.push('「あー」「だなあ」「なるほど」などの短い感嘆語を一言混ぜると駿有っぽくなる');
-  if (advice.length === 0) advice.push('ほぼ完璧。「きかんほ（息を吸う）」くらいのネタをぶち込む余裕もある');
-
-  const verdict = total >= 90 ? '完全に駿有' : total >= 75 ? 'かなり近い'
-    : total >= 55 ? 'まあまあ' : total >= 35 ? 'まだ遠い' : '全然違う';
+  if (st1 !== 'ok') advice.push('一文を短く。長い文は「。」で分割する');
+  if (st2 !== 'ok') advice.push('「です/ます」を全部消す。体言止めか断片で終わらせる');
+  if (st4 !== 'ok') advice.push('絵文字・wwwなし。驚きは「ふく！？」「まじで」で表す');
+  if (st5 !== 'ok') advice.push('「そして」「ちなみに」などの接続詞を削る');
+  if (!/さあー/.test(text) && advice.length < 3) advice.push('「〇〇さあー」を試す（例：「俺さあー眠い」）');
+  if (advice.length === 0) advice.push('ほぼ完璧。これ以上崩さなくていい');
 
   return { score: total, verdict,
     checks: [
-      { label: '短文・断片性', status: shortStatus, comment: shortComment },
-      { label: '語尾の省略', status: endingStatus, comment: endingComment },
-      { label: '一人称の使い方', status: pronounStatus, comment: pronounComment },
-      { label: '感情・語彙センス', status: emotionStatus, comment: emotionComment },
-      { label: '「さあー」構文・テンポ', status: tempoStatus, comment: tempoComment },
+      { label: '短文性', status: st1, comment: cm1 },
+      { label: '語尾の省略', status: st2, comment: cm2 },
+      { label: '一人称', status: st3, comment: cm3 },
+      { label: '感情表現', status: st4, comment: cm4 },
+      { label: 'テンポ', status: st5, comment: cm5 },
     ],
     advice: advice.slice(0, 3)
   };
@@ -647,116 +647,73 @@ function analyzeRitsuto(text) {
   const lines = text.split(/\n/).map(s => s.trim()).filter(Boolean);
   const totalS = sentences.length || 1;
   const avgLen = sentences.reduce((a,s) => a+s.length, 0) / totalS;
-
-  // 1. 文長の波（短文×長文の混在）(0-20)
-  // 律人は超短文と長めの文が混在するのが特徴
-  const shortLines = lines.filter(l => l.length <= 8).length;
+  const shortLines = lines.filter(l => l.length <= 6).length;
   const longLines = lines.filter(l => l.length >= 20).length;
-  const hasMix = shortLines > 0 && longLines > 0;
-  let waveScore;
+
+  // 1. 文長の波 — 均一だと減点
+  let s1;
   if (lines.length === 1) {
-    // 1行だけなら文長で単独評価
-    waveScore = avgLen <= 8 ? 18 : avgLen <= 30 ? 16 : avgLen <= 50 ? 12 : 6;
+    s1 = 18;
   } else {
-    waveScore = hasMix ? 20 : (shortLines > 0 || longLines > 0) ? 14 : 8;
+    const uniformPenalty = (shortLines===0 && avgLen>30) ? 8 : (longLines===0 && avgLen<6) ? 4 : 0;
+    s1 = Math.max(12, 20 - uniformPenalty);
   }
-  const waveStatus = waveScore >= 15 ? 'ok' : waveScore >= 10 ? 'warn' : 'ng';
-  const waveComment = hasMix ? '短文+長文の混在、律人らしい波がある'
-    : lines.length === 1 ? (waveScore >= 14 ? '単文OK' : '単文でも自然な長さ')
-    : shortLines === 0 ? '短い断片行を1つ混ぜると律人っぽくなる'
-    : longLines === 0 ? '詩的・長めの文を1つ入れると波が出る'
-    : 'バランスいい';
+  const st1 = s1 >= 16 ? 'ok' : s1 >= 12 ? 'warn' : 'ng';
+  const cm1 = s1 >= 16 ? '短文+長文の波がある' : shortLines===0 ? '短い断片行を1つ混ぜると波が出る' : '長めの文を1つ入れると律人っぽい';
 
-  // 2. 「さ」系前置き・口癖 (0-20)
-  const hasSa = /なんかさ|そういえばさ|[ぁ-ん一-龯]とかさ|[ぁ-ん一-龯]さ、|感想とかさ/.test(text);
-  const hasIya = /^いやー|^いや、|^いやいや/.test(text);
-  const hasSouya = /^そうや|^そうだ/.test(text);
-  const hasYappa = /やっぱ|やっぱり/.test(text);
+  // 2. 口癖 — ベース14、口癖で加点
+  const hasSa = /なんかさ|そういえばさ|とかさ/.test(text);
+  const hasIya = /^いやー|^いや、/.test(text);
+  const hasYappa = /やっぱ/.test(text);
   const hasNanka = /なんか/.test(text);
-  const hasNandesune = /〜んだよね|んだよね|〜じゃないの|じゃないの？|でしょ？/.test(text);
-  let catchScore = 0;
-  if (hasSa) catchScore += 7;
-  if (hasIya) catchScore += 5;
-  if (hasSouya) catchScore += 4;
-  if (hasYappa) catchScore += 4;
-  if (hasNanka) catchScore += 3;
-  if (hasNandesune) catchScore += 3;
-  catchScore = Math.min(20, catchScore + (catchScore === 0 ? 10 : 0)); // 何もなくても中立10
-  const catchStatus = catchScore >= 15 ? 'ok' : catchScore >= 10 ? 'warn' : 'ng';
-  const catchComment = hasSa ? '「なんかさ」「そういえばさ」系の前置き◎'
-    : hasIya ? '「いやー」の入り方が律人っぽい'
-    : hasYappa ? '「やっぱ」使えてる'
-    : catchScore >= 10 ? '口癖はまあ自然'
-    : '「なんかさ」「いやー」「やっぱ」を入れてみて';
+  const hasSouya = /^そうや|^そうだ/.test(text);
+  const bonus2 = (hasSa?5:0)+(hasIya?3:0)+(hasYappa?3:0)+(hasNanka?2:0)+(hasSouya?2:0);
+  const s2 = Math.min(20, 14 + bonus2);
+  const st2 = s2 >= 17 ? 'ok' : s2 >= 14 ? 'warn' : 'ng';
+  const cm2 = hasSa ? '「なんかさ」系の前置き◎' : hasIya ? '「いやー」の入り方OK' : hasYappa ? '「やっぱ」使えてる' : '「なんかさ」「いやー」「やっぱ」を入れてみて';
 
-  // 3. 括弧補足・ネタ感 (0-20)
-  // 「(多分）」「（笑）」「（？）」「(1ヶ月前ぐらいに)」みたいな括弧補足
-  const hasParen = /（笑）|（？）|\(多分[）)）]|\(.*?ぐらい.*?[）)）]|\(.*?かな[）)）]/.test(text);
-  const hasFilename = /\.png|\.jpg|\.txt|\.md/.test(text); // ファイル名ネタ
-  const hasMetaComment = /これがサビ|タイトルが|なんと|という名の|と思われる|思わしき/.test(text);
-  let parenScore = 10; // 中立
-  if (hasParen) parenScore += 8;
-  if (hasFilename) parenScore += 5;
-  if (hasMetaComment) parenScore += 4;
-  parenScore = Math.min(20, parenScore);
-  const parenStatus = parenScore >= 16 ? 'ok' : parenScore >= 10 ? 'warn' : 'ng';
-  const parenComment = hasParen ? '括弧補足（笑）（？）系が律人っぽい'
-    : hasFilename ? 'ファイル名混入ネタ、律人センス'
-    : hasMetaComment ? 'メタコメント入ってる'
-    : '括弧で感情補足を試してみて（例：(多分)、（？）、（笑））';
+  // 3. 括弧補足 — ベース14、あれば加点
+  const hasParen = /（笑）|（？）|\(多分[）)]|\([^)]{1,15}[）)]/.test(text);
+  const hasFilename = /\.\w{2,4}/.test(text);
+  const s3 = Math.min(20, 14 + (hasParen?5:0) + (hasFilename?3:0));
+  const st3 = s3 >= 17 ? 'ok' : s3 >= 14 ? 'warn' : 'ng';
+  const cm3 = hasParen ? '括弧補足（笑）（？）系が◎' : hasFilename ? 'ファイル名混入、律人センス' : '(多分)とか（？）とかを試して';
 
-  // 4. 詩的・哲学的ジャンプ (0-20)
-  // 急に抽象・詩的になる律人の特徴
-  const hasPhilo = /メモリの最深部|ボケ続け|越えられる|障壁|偽装された|突き抜けて|平均的な雲|静かなる叫び|実存|認識させる|大喜利/.test(text);
-  const hasAbstract = /可能性|概念|解釈|境界|情報|存在|意識|認識/.test(text);
-  const hasTechCombo = /技術的には|可能でも|金がねえ|コスト|API|無料|有料/.test(text); // 技術→現実オチ
-  let philoScore = 10;
-  if (hasPhilo) philoScore += 8;
-  if (hasAbstract) philoScore += 4;
-  if (hasTechCombo) philoScore += 5;
-  philoScore = Math.min(20, philoScore);
-  const philoStatus = philoScore >= 16 ? 'ok' : philoScore >= 10 ? 'warn' : 'ng';
-  const philoComment = hasPhilo ? '詩的・哲学的ジャンプがある、律人っぽい'
-    : hasTechCombo ? '技術→現実オチの律人コンボ◎'
-    : hasAbstract ? '抽象語彙入ってる'
-    : '急に哲学的・詩的な一文を差し込んでみて';
+  // 4. 詩的/哲学/ネタ — ベース14、あれば加点
+  const hasPhilo = /メモリ|ボケ続け|障壁|偽装|突き抜け|平均的な雲|静かなる|実存|大喜利|認識させる/.test(text);
+  const hasAbstract = /可能性|概念|解釈|境界|意識|認識|情報の/.test(text);
+  const hasTechFall = /技術的には|可能でも.*金|金がねえ/.test(text);
+  const s4 = Math.min(20, 14 + (hasPhilo?5:0) + (hasAbstract?2:0) + (hasTechFall?4:0));
+  const st4 = s4 >= 17 ? 'ok' : s4 >= 14 ? 'warn' : 'ng';
+  const cm4 = hasPhilo ? '詩的・哲学ジャンプが律人っぽい' : hasTechFall ? '技術→現実オチの律人コンボ◎' : hasAbstract ? '抽象語彙入ってる' : '急に哲学的な一文を差し込んでみて';
 
-  // 5. テンポ・語尾の自然さ (0-20)
-  const polite = (text.match(/です|ます|ました|でした|ません|でしょう/g) || []).length;
-  const hasKuchigo = /んだよ|んだよね|じゃないの|でしょ？|だよね|だよなあ|なあ$/.test(text);
+  // 5. 語尾 — 丁寧語ペナルティ
+  const polite = (text.match(/です|ます|ました|でした|ません/g)||[]).length;
+  const hasKuchigo = /んだよ|んだよね|じゃないの|でしょ？|だよなあ|なあ$/.test(text);
   const hasEmoji = /[\u{1F300}-\u{1FFFF}]/u.test(text);
-  const hasWww = /w{3,}/.test(text); // 律人は「（笑）」はOK、wwwはNG
-  let tempoScore = 20;
-  if (polite > 0) tempoScore -= polite * 4;
-  if (hasKuchigo) tempoScore = Math.min(20, tempoScore + 3);
-  if (hasEmoji) tempoScore -= 5;
-  if (hasWww) tempoScore -= 6;
-  tempoScore = Math.max(0, tempoScore);
-  const tempoStatus = tempoScore >= 15 ? 'ok' : tempoScore >= 8 ? 'warn' : 'ng';
-  const tempoComment = polite > 0 ? `丁寧語${polite}個 → 削って`
-    : hasWww ? '「www」→「（笑）」か文体で'
-    : hasKuchigo ? '「んだよ」「じゃないの？」の語尾OK'
-    : tempoScore >= 15 ? '語尾・テンポ自然' : '「〜んだよ」「〜じゃないの？」を試して';
+  const hasWww3 = /w{3,}/.test(text);
+  const s5 = Math.min(20, Math.max(0, 20 - polite*4 + (hasKuchigo?2:0) - (hasEmoji?5:0) - (hasWww3?5:0)));
+  const st5 = s5 >= 15 ? 'ok' : s5 >= 8 ? 'warn' : 'ng';
+  const cm5 = polite > 0 ? `丁寧語${polite}個 → 削って` : hasKuchigo ? '「んだよ」「じゃないの？」の語尾OK' : '語尾・テンポ自然';
 
-  const total = waveScore + catchScore + parenScore + philoScore + tempoScore;
-  const verdict = total >= 88 ? '完全に律人' : total >= 72 ? 'かなり近い'
-    : total >= 55 ? 'まあまあ' : total >= 35 ? 'まだ遠い' : '全然違う';
+  const total = s1+s2+s3+s4+s5;
+  const verdict = total >= 90 ? '完全に律人' : total >= 78 ? 'かなり近い' : total >= 60 ? 'まあまあ' : total >= 40 ? 'まだ遠い' : '全然違う';
 
   const advice = [];
-  if (waveStatus !== 'ok' && lines.length > 1) advice.push('短文行（「そうだ」「あー」など）と長めの文を1行ずつ混ぜると律人らしい波が出る');
-  if (catchStatus !== 'ok') advice.push('「なんかさ」「いやー」「やっぱ」「そういえばさ」を文頭に入れてみて');
-  if (parenStatus !== 'ok') advice.push('(多分）とか（？）とか（笑）みたいな括弧補足でニュアンスを足す');
-  if (philoStatus !== 'ok') advice.push('途中で急に哲学的・詩的な一文を差し込む。落ちは「でも金がねえ」みたいな現実でOK');
-  if (tempoStatus !== 'ok') advice.push('「です/ます」を削る。語尾は「〜んだよね」「〜じゃないの？」が律人っぽい');
+  if (st1 !== 'ok' && lines.length > 1) advice.push('短文行と長めの文を混ぜると律人らしい波が出る');
+  if (st2 !== 'ok') advice.push('「なんかさ」「いやー」「やっぱ」を文頭に入れてみて');
+  if (st3 !== 'ok') advice.push('(多分)とか（？）（笑）みたいな括弧補足でニュアンスを足す');
+  if (st4 !== 'ok') advice.push('急に哲学的な一文を差し込む。落ちは「でも金がねえ」みたいな現実でOK');
+  if (st5 !== 'ok') advice.push('「です/ます」を削る。語尾は「んだよね」「じゃないの？」が律人っぽい');
   if (advice.length === 0) advice.push('ほぼ完璧。「技術的には可能でも〜」みたいなオチを足すと更に律人');
 
   return { score: total, verdict,
     checks: [
-      { label: '文長の波（混在度）', status: waveStatus, comment: waveComment },
-      { label: '口癖・前置き', status: catchStatus, comment: catchComment },
-      { label: '括弧補足・ネタ感', status: parenStatus, comment: parenComment },
-      { label: '詩的・哲学ジャンプ', status: philoStatus, comment: philoComment },
-      { label: 'テンポ・語尾', status: tempoStatus, comment: tempoComment },
+      { label: '文長の波', status: st1, comment: cm1 },
+      { label: '口癖・前置き', status: st2, comment: cm2 },
+      { label: '括弧補足', status: st3, comment: cm3 },
+      { label: '詩的・哲学ジャンプ', status: st4, comment: cm4 },
+      { label: 'テンポ・語尾', status: st5, comment: cm5 },
     ],
     advice: advice.slice(0, 3)
   };
@@ -790,6 +747,244 @@ function runRitsuto() {
     adviceEl.innerHTML += `<div class="advice-item">→ ${a}</div>`;
   }
   document.getElementById('ritsuto-result').classList.add('visible');
+}
+
+
+
+
+// --------- メイスコアリング ---------
+
+function analyzeMei(text) {
+  const sentences = text.split(/[。！？!?…]+/).map(s => s.trim()).filter(Boolean);
+  const totalS = sentences.length || 1;
+  const avgLen = sentences.reduce((a,s) => a+s.length, 0) / totalS;
+
+  // 1. 「なんか」多用 (0-20) ベース14、加点
+  const nankaCount = (text.match(/なんか|なんだか/g)||[]).length;
+  const s1 = Math.min(20, 14 + nankaCount * 3);
+  const st1 = s1 >= 17 ? 'ok' : s1 >= 14 ? 'warn' : 'ng';
+  const cm1 = nankaCount >= 2 ? `「なんか」${nankaCount}回、メイらしい` : '「なんか」をもっと入れてみて';
+
+  // 2. 曖昧・ぼかし表現 (0-20)
+  const ambig = (text.match(/かもしれない|わかんない|気がした|気がする|感じがした|むずかしい|たぶん|なんとなく|説明/g)||[]).length;
+  const s2 = Math.min(20, 14 + ambig * 2);
+  const st2 = s2 >= 17 ? 'ok' : s2 >= 14 ? 'warn' : 'ng';
+  const cm2 = ambig >= 2 ? `曖昧表現${ambig}個、メイの「わかんない」感が出てる` : '「たぶん」「かも」「気がした」を増やして';
+
+  // 3. 遠慮・黙ってる表現 (0-20)
+  const enryo = (text.match(/言わない|黙って|起こしたくなかった|心配させたくない|やめた|ないので|なかった|伝えなかった/g)||[]).length;
+  const s3 = Math.min(20, 14 + enryo * 3);
+  const st3 = s3 >= 17 ? 'ok' : s3 >= 14 ? 'warn' : 'ng';
+  const cm3 = enryo >= 1 ? '遠慮・黙ってる表現が出てる' : '「でも言わない」「やめた」みたいな遠慮の描写を入れて';
+
+  // 4. 体感・感覚語 (0-20)
+  const sensory = (text.match(/そわそわ|ふわっ|ぐっすり|[クく]ン[クく]ン|おいし|痛かった|甘い|匂い|ぽかぽか|じわっ|ことり|ひんやり|ざわ|温かかった|柔らかかった/g)||[]).length;
+  const s4 = Math.min(20, 14 + sensory * 3);
+  const st4 = s4 >= 17 ? 'ok' : s4 >= 14 ? 'warn' : 'ng';
+  const cm4 = sensory >= 2 ? `感覚語${sensory}個◎` : '「そわそわ」「ふわっと」みたいな体感語を入れて';
+
+  // 5. 語尾・文体 — ペナルティ型
+  const polite = (text.match(/です|ます|ました|でした|ません/g)||[]).length;
+  const hasDirectEmotion = /嬉しい|悲しい|怖い|寂しい|腹立つ|むかつく/.test(text);
+  const hasDaEnd = /[たいない]。|スープ。|だけ。|感じ。|かった。/.test(text);
+  const hasNeNa = /なぁ|だね|だよね|ね！|よね/.test(text);
+  let s5 = 20;
+  s5 -= polite * 5;
+  if (hasDirectEmotion) s5 -= 6;
+  if (hasDaEnd) s5 = Math.min(20, s5 + 2);
+  if (hasNeNa) s5 = Math.min(20, s5 + 2);
+  s5 = Math.max(0, s5);
+  const st5 = s5 >= 15 ? 'ok' : s5 >= 8 ? 'warn' : 'ng';
+  const cm5 = polite > 0 ? `丁寧語${polite}個 → 口語に` : hasDirectEmotion ? '感情を直接書かず行動・体感で表現して' : '語尾・文体OK';
+
+  const total = s1+s2+s3+s4+s5;
+  const verdict = total >= 88 ? '完全にメイ' : total >= 75 ? 'かなり近い' : total >= 60 ? 'まあまあ' : total >= 40 ? 'まだ遠い' : '全然違う';
+
+  const advice = [];
+  if (st1 !== 'ok') advice.push('「なんか〜した」「なんかもう〜」みたいに「なんか」を文頭・文中に差し込む');
+  if (st2 !== 'ok') advice.push('「たぶん大丈夫」「わかんない」「気がした」みたいな曖昧表現を増やす');
+  if (st3 !== 'ok') advice.push('「でもお兄ちゃんには言わない」「やめた」みたいな遠慮・黙る場面を入れる');
+  if (st4 !== 'ok') advice.push('「そわそわ」「ふわっとした感じ」「おいしかった」みたいな体感語を使う');
+  if (st5 !== 'ok') advice.push('丁寧語を全部外す。感情は「嬉しい」と書かず行動と体感で見せる');
+  if (advice.length === 0) advice.push('ほぼ完璧。「説明むずかしい」みたいな自己ツッコミを1個足すとより◎');
+
+  return { score: total, verdict,
+    checks: [
+      { label: '「なんか」の多用', status: st1, comment: cm1 },
+      { label: '曖昧・ぼかし表現', status: st2, comment: cm2 },
+      { label: '遠慮・黙ってる描写', status: st3, comment: cm3 },
+      { label: '体感・感覚語', status: st4, comment: cm4 },
+      { label: '語尾・文体', status: st5, comment: cm5 },
+    ],
+    advice: advice.slice(0, 3)
+  };
+}
+
+function runMei() {
+  const input = document.getElementById('mei-input').value.trim();
+  if (!input) return;
+  const r = analyzeMei(input);
+  const score = r.score;
+  const col = score >= 70 ? 'var(--good)' : score >= 40 ? 'var(--warn)' : 'var(--danger)';
+  const numEl = document.getElementById('mei-score-num');
+  numEl.textContent = score + '%';
+  numEl.style.color = col;
+  const meterEl = document.getElementById('mei-meter-fill');
+  meterEl.style.width = score + '%';
+  meterEl.style.background = col;
+  const verdictEl = document.getElementById('mei-verdict-text');
+  verdictEl.textContent = r.verdict;
+  verdictEl.style.color = col;
+  const checksList = document.getElementById('mei-checks-list');
+  checksList.innerHTML = '';
+  for (const c of r.checks) {
+    const cls = c.status==='ok'?'dot-ok':c.status==='warn'?'dot-warn':'dot-ng';
+    const icon = c.status==='ok'?'✓':c.status==='warn'?'△':'✗';
+    checksList.innerHTML += `<div class="check-item"><div class="check-dot ${cls}"></div><span style="color:var(--muted);min-width:130px;font-size:12px">${c.label}</span><span style="font-size:12px">${icon} ${c.comment}</span></div>`;
+  }
+  const adviceEl = document.getElementById('mei-advice-items');
+  adviceEl.innerHTML = '';
+  for (const a of r.advice) {
+    adviceEl.innerHTML += `<div class="advice-item">→ ${a}</div>`;
+  }
+  document.getElementById('mei-result').classList.add('visible');
+}
+
+
+// --------- 判別ロジック ---------
+
+function scoreForJudge(text) {
+  const sentences = text.split(/[\n。！？!?]+/).map(s => s.trim()).filter(Boolean);
+  const lines = text.split(/\n/).map(s => s.trim()).filter(Boolean);
+  const totalS = sentences.length || 1;
+  const avgLen = sentences.reduce((a,s) => a+s.length, 0) / totalS;
+  const shortLines = lines.filter(l => l.length <= 8).length;
+  const longLines = lines.filter(l => l.length >= 18).length;
+
+  // 駿有のシグナル
+  const hasKantanLine = lines.some(l => /^(あー|うーん|はあ|へえ|なるほど|だなあ|まじで|ひでえ|やば|ふく|だな)$/.test(l));
+  const hasSaaa = /さあー/.test(text);
+  const hasObservation = /思わしき|レベルじゃない|おかしくない|カフェで流れても/.test(text);
+  const hasSingleShort = lines.some(l => l.length <= 6);
+  const veryShortAvg = avgLen <= 10;
+
+  // 律人のシグナル
+  const hasSaPrefix = /なんかさ|そういえばさ|とかさ/.test(text);
+  const hasIya = /^いやー|^いや、/.test(text);
+  const hasParen = /（笑）|（？）|\(多分|\([^)]{1,15}[）)]/.test(text);
+  const hasPhilo = /メモリ|ボケ続け|障壁|偽装|突き抜け|平均的な雲|実存|大喜利|認識させる/.test(text);
+  const hasTechfall = /技術的には|可能でも.{0,4}金|金がねえ/.test(text);
+  const hasMix = shortLines >= 1 && longLines >= 1;
+  const hasYappa = /やっぱ/.test(text);
+  const hasNanka = /なんか/.test(text);
+  const hasLongPhilo = sentences.some(s => s.length > 25) && /可能性|概念|解釈|境界|意識|認識|深/.test(text);
+  const hasConfirm = /んだよ|んだよね|じゃないの|でしょ？/.test(text);
+  const hasFilename = /\.\w{2,4}/.test(text);
+
+  // 共通違反
+  const polite = (text.match(/です|ます|ました|でした|ません/g)||[]).length;
+  const hasEmoji = /[\u{1F300}-\u{1FFFF}]/u.test(text);
+  const hasBoku = /僕/.test(text);
+
+  // 駿有スコア
+  let shun = 50;
+  if (hasKantanLine) shun += 15;
+  if (hasSaaa) shun += 12;
+  if (hasObservation) shun += 8;
+  if (hasSingleShort && !hasMix) shun += 6;
+  if (veryShortAvg) shun += 8;
+  if (hasSaPrefix) shun -= 14;
+  if (hasIya) shun -= 10;
+  if (hasParen) shun -= 10;
+  if (hasPhilo) shun -= 14;
+  if (hasTechfall) shun -= 8;
+  if (hasMix && !hasKantanLine) shun -= 8;
+  if (hasLongPhilo) shun -= 10;
+  if (polite) shun -= polite * 5;
+  if (hasEmoji) shun -= 10;
+  if (hasBoku) shun -= 8;
+
+  // 律人スコア
+  let ritsuto = 50;
+  if (hasSaPrefix) ritsuto += 14;
+  if (hasIya) ritsuto += 10;
+  if (hasParen) ritsuto += 10;
+  if (hasPhilo) ritsuto += 14;
+  if (hasTechfall) ritsuto += 10;
+  if (hasMix) ritsuto += 10;
+  if (hasYappa) ritsuto += 7;
+  if (hasNanka) ritsuto += 5;
+  if (hasLongPhilo) ritsuto += 8;
+  if (hasConfirm) ritsuto += 5;
+  if (hasFilename) ritsuto += 5;
+  if (hasKantanLine) ritsuto -= 10;
+  if (hasSaaa) ritsuto -= 8;
+  if (veryShortAvg && !hasMix) ritsuto -= 8;
+  if (polite) ritsuto -= polite * 4;
+  if (hasEmoji) ritsuto -= 8;
+
+  return {
+    shun: Math.max(0, Math.min(100, shun)),
+    ritsuto: Math.max(0, Math.min(100, ritsuto))
+  };
+}
+
+function runJudge() {
+  const input = document.getElementById('judge-input').value.trim();
+  if (!input) return;
+
+  const sc = scoreForJudge(input);
+  const meiSc = analyzeMei(input);
+  const sS = sc.shun;
+  const sR = sc.ritsuto;
+  const sM = meiSc.score;
+  // メイスコアを0-100の相対スコアに変換（ベースが高いので調整）
+  const meiAdj = Math.max(0, sM - 60);  // 60点以上から相対評価
+  const shunAdj = Math.max(0, sS - 40);
+  const ritsutoAdj = Math.max(0, sR - 40);
+
+  const colS = 'var(--accent)';
+  const colR = '#60b0f0';
+  const colM = '#f060c0';
+
+  const scores = [{k:'shun',v:shunAdj,raw:sS,col:colS,name:'駿有 (kgar)'},
+                  {k:'ritsuto',v:ritsutoAdj,raw:sR,col:colR,name:'律人 (shun_00)'},
+                  {k:'mei',v:meiAdj,raw:sM,col:colM,name:'メイ'}];
+  scores.sort((a,b) => b.v - a.v);
+  const winner = scores[0];
+  const second = scores[1];
+
+  document.getElementById('judge-shun-num').textContent = sS + '%';
+  document.getElementById('judge-shun-num').style.color = winner.k==='shun' ? colS : 'var(--muted)';
+  document.getElementById('judge-ritsuto-num').textContent = sR + '%';
+  document.getElementById('judge-ritsuto-num').style.color = winner.k==='ritsuto' ? colR : 'var(--muted)';
+  document.getElementById('judge-mei-num').textContent = sM + '%';
+  document.getElementById('judge-mei-num').style.color = winner.k==='mei' ? colM : 'var(--muted)';
+
+  const totalAdj = (shunAdj + ritsutoAdj + meiAdj) || 1;
+  document.getElementById('judge-bar-shun').style.width = (shunAdj/totalAdj*100) + '%';
+  document.getElementById('judge-bar-shun').style.background = colS;
+  document.getElementById('judge-bar-ritsuto').style.width = (ritsutoAdj/totalAdj*100) + '%';
+  document.getElementById('judge-bar-ritsuto').style.background = colR;
+  document.getElementById('judge-bar-mei').style.width = (meiAdj/totalAdj*100) + '%';
+  document.getElementById('judge-bar-mei').style.background = colM;
+
+  const diff = winner.v - second.v;
+  let winnerText, verdictText;
+  if (diff <= 3) {
+    winnerText = `≈ ${winner.name} / ${second.name}`;
+    verdictText = `差が僅少。${winner.name}と${second.name}の特徴が混在してる。`;
+  } else {
+    winnerText = `→ ${winner.name}`;
+    verdictText = diff >= 15
+      ? `明確に${winner.name}のトーン（調整差+${diff}）。`
+      : `やや${winner.name}寄り（調整差+${diff}）。`;
+  }
+  const winnerEl = document.getElementById('judge-winner');
+  winnerEl.textContent = winnerText;
+  winnerEl.style.color = winner.col;
+  document.getElementById('judge-verdict').textContent = verdictText;
+  document.getElementById('judge-result').classList.add('visible');
 }
 
 // --------- 添削例ロジック ---------
@@ -827,7 +1022,7 @@ function runExample() {
 // --------- UI ---------
 
 function switchTab(name) {
-  const names = ['check','convert','ritsuto','example'];
+  const names = ['check','convert','ritsuto','mei','judge','example'];
   document.querySelectorAll('.tab').forEach((t, i) => t.classList.toggle('active', names[i]===name));
   names.forEach(n => document.getElementById('panel-'+n).classList.toggle('active', n===name));
 }
